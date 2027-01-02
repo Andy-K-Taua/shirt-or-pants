@@ -67,3 +67,21 @@ button {
   background: white;
   transition: width 120ms linear;
 }
+
+.outline {
+  position: absolute;
+  inset: 14%;
+  width: 72%;
+  height: 72%;
+  pointer-events: none;
+}
+
+.preview {
+  width: 168px;
+  height: 168px;
+  image-rendering: pixelated;
+  border: 1px solid #444;
+  border-radius: 8px;
+  margin-top: 16px;
+  background: black;
+}
