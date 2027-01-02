@@ -9,8 +9,9 @@ function median(values: number[]): number {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
-// Work out which pixels are the item: anything that looks
-// different from the background colour around the border.
+// Work out which pixels are the item. A shadow is mostly the
+// background colour scaled darker, so compare colour proportions
+// rather than raw colour distance.
 function findItemMask(rgba: Uint8ClampedArray): Uint8Array {
   const rs: number[] = [], gs: number[] = [], bs: number[] = [];
 
@@ -23,13 +24,43 @@ function findItemMask(rgba: Uint8ClampedArray): Uint8Array {
   }
 
   const bgR = median(rs), bgG = median(gs), bgB = median(bs);
+  const bgLengthSq = bgR * bgR + bgG * bgG + bgB * bgB;
+  const bgBrightness = 0.2126 * bgR + 0.7152 * bgG + 0.0722 * bgB;
+
   const mask = new Uint8Array(SIZE * SIZE);
 
   for (let i = 0; i < SIZE * SIZE; i++) {
-    const dr = rgba[i * 4] - bgR;
-    const dg = rgba[i * 4 + 1] - bgG;
-    const db = rgba[i * 4 + 2] - bgB;
-    if (Math.sqrt(dr * dr + dg * dg + db * db) > 48) mask[i] = 1;
+    const r = rgba[i * 4];
+    const g = rgba[i * 4 + 1];
+    const b = rgba[i * 4 + 2];
+
+    // Find the brightness scale that makes the background colour
+    // match this pixel as closely as possible.
+    const scale = bgLengthSq === 0
+      ? 0
+      : (r * bgR + g * bgG + b * bgB) / bgLengthSq;
+
+    const dr = r - bgR * scale;
+    const dg = g - bgG * scale;
+    const db = b - bgB * scale;
+
+    const colourDifference = Math.sqrt(dr * dr + dg * dg + db * db);
+    const pixelLength = Math.sqrt(r * r + g * g + b * b);
+    const colourRatio = colourDifference / Math.max(pixelLength, 1);
+
+    const brightness = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const brightnessRatio = brightness / Math.max(bgBrightness, 1);
+
+    const differentColour = colourRatio > 0.14;
+
+    // Still catch black/grey/white items, where the colour
+    // proportions may resemble the background but the brightness
+    // is far beyond what a normal shadow would do.
+    const extremeBrightness =
+      Math.abs(brightness - bgBrightness) > 45 &&
+      (brightnessRatio < 0.42 || brightnessRatio > 1.7);
+
+    if (differentColour || extremeBrightness) mask[i] = 1;
   }
 
   return largestBlob(mask);
